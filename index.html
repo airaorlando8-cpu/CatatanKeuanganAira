@@ -80,6 +80,9 @@ nav button{font-weight:600;font-size:14px;padding:10px 2px;border-radius:12px}
     <div class="mut" id="nwsub"></div></div>
   <div class="card"><h2>Aset (uang yang kupegang)</h2><div id="assets"></div></div>
   <div class="card"><h2>Utang (paylater)</h2><div id="debts"></div></div>
+  <div class="card"><h2>Piutang (uang yang dipinjam orang)</h2><div id="recv"></div>
+    <label>Tambah nama peminjam</label><input id="rn2" placeholder="mis. Budi"><button class="btn sec" id="radd">Tambah</button>
+    <div class="mut" style="margin-top:8px">Meminjamkan: Catat &gt; Transfer, dari akun uangmu ke nama orangnya. Dibayar: dari nama orangnya ke akun uangmu.</div></div>
   <div class="card"><h2>Saldo awal</h2>
     <div class="mut" style="margin-bottom:6px">Isi sekali saja: saldo/utang kamu sebelum mulai mencatat.</div>
     <div id="opens"></div></div>
@@ -91,7 +94,7 @@ nav button{font-weight:600;font-size:14px;padding:10px 2px;border-radius:12px}
 
 <section id="cat" class="hide">
   <div class="card"><h2>Transaksi baru</h2>
-    <div class="seg" id="seg"><button data-k="out" class="on">Pengeluaran</button><button data-k="in">Pemasukan</button><button data-k="tf">Transfer / Bayar utang</button></div>
+    <div class="seg" id="seg"><button data-k="out" class="on">Pengeluaran</button><button data-k="in">Pemasukan</button><button data-k="tf">Transfer / Utang / Piutang</button></div>
     <label>Tanggal</label><input type="date" id="d">
     <label id="la">Dari akun</label><select id="a"></select>
     <div id="bw" class="hide"><label>Ke akun</label><select id="b"></select></div>
@@ -194,31 +197,33 @@ function balances(upTo){
   S.tx.forEach(function(t){
     if(upTo&&t.d.slice(0,7)>upTo)return;
     var out=(t.t==="out"||t.t==="tf"),m=+t.m;
-    function ap(id,flow){var a=acc(id);if(!a)return;b[id]+=a.k==="a"?flow:-flow}
+    function ap(id,flow){var a=acc(id);if(!a)return;b[id]+=a.k==="l"?-flow:flow}
     if(t.t==="in")ap(t.a,m);else if(t.t==="out")ap(t.a,-m);
     else{ap(t.a,-m);ap(t.b,m)}
   });
   return b;
 }
 function renderHome(){
-  var b=balances(),A=0,L=0,h="",d="",o="";
+  var b=balances(),A=0,L=0,P=0,h="",d="",o="",r="";
   S.acc.forEach(function(a){
     if(a.k==="a"){A+=b[a.id];h+='<div class="row"><span>'+ic(a)+esc(a.name)+'</span><b>'+rp(b[a.id])+'</b></div>'}
+    else if(a.k==="r"){P+=b[a.id];r+='<div class="row"><span>'+ic(a)+esc(a.name)+'</span><b class="in">'+rp(b[a.id])+'</b></div>'}
     else{L+=b[a.id];d+='<div class="row"><span>'+ic(a)+esc(a.name)+'</span><b class="debt">'+rp(b[a.id])+'</b></div>'}
     o+='<div class="row"><span>'+ic(a)+esc(a.name)+'</span><input class="sm" type="number" data-o="'+a.id+'" value="'+(+a.o||0)+'"></div>';
   });
   $("assets").innerHTML=h+'<div class="row"><b>Total aset</b><b>'+rp(A)+'</b></div>';
   $("debts").innerHTML=d+'<div class="row"><b>Total utang</b><b class="debt">'+rp(L)+'</b></div>';
   $("opens").innerHTML=o;
-  $("nw").textContent=rp(A-L);$("nwsub").textContent="Aset "+rp(A)+" − Utang "+rp(L);
+  $("recv").innerHTML=r+'<div class="row"><b>Total piutang</b><b class="in">'+rp(P)+'</b></div>';
+  $("nw").textContent=rp(A+P-L);$("nwsub").textContent="Aset "+rp(A)+" + Piutang "+rp(P)+" − Utang "+rp(L);
   [].forEach.call(document.querySelectorAll("[data-o]"),function(i){
     i.onchange=function(){acc(i.dataset.o).o=+i.value||0;save();renderAll()}});
 }
 function fillSel(){
-  var opt=function(f){return S.acc.filter(f).map(function(a){return'<option value="'+a.id+'">'+esc(a.name)+(a.k==="l"?" (utang)":"")+'</option>'}).join("")};
+  var opt=function(f){return S.acc.filter(f).map(function(a){return'<option value="'+a.id+'">'+esc(a.name)+(a.k==="l"?" (utang)":a.k==="r"?" (piutang)":"")+'</option>'}).join("")};
   var all=opt(function(){return true});
   var va=$("a").value,vb=$("b").value;
-  $("a").innerHTML=kind==="in"?opt(function(a){return a.k==="a"}):all;
+  $("a").innerHTML=kind==="in"?opt(function(a){return a.k==="a"}):kind==="out"?opt(function(a){return a.k!=="r"}):all;
   $("b").innerHTML=all;
   if(va&&acc(va))$("a").value=va;if(vb&&acc(vb))$("b").value=vb;
   var cats={};S.tx.forEach(function(t){if(t.c)cats[t.c]=1});
@@ -269,8 +274,9 @@ function renderRep(){
   h+='<div class="row"><b>Total utang</b><b class="debt">'+rp(L)+'</b></div><div class="row"><b>Kekayaan bersih</b><b>'+rp(A-L)+'</b></div>';
   var st=function(t){return'<div class="sth">'+t+'</div>'},ln=function(n,v,c){return'<div class="stl"><span>'+ic({id:n.id})+esc(n.name)+'</span><span class="'+(c||"")+'">'+rp(v)+'</span></div>'},tt=function(n,v,c){return'<div class="stt"><span>'+n+'</span><span class="'+(c||"")+'">'+rp(v)+'</span></div>'};
   var H=st("Aset");S.acc.forEach(function(a){if(a.k==="a")H+=ln(a,b[a.id])});H+=tt("Total aset",A);
+  var P=0;H+=st("Piutang");S.acc.forEach(function(a){if(a.k==="r"){P+=b[a.id];H+=ln(a,b[a.id])}});H+=tt("Total piutang",P);
   H+=st("Utang");S.acc.forEach(function(a){if(a.k==="l")H+=ln(a,b[a.id],"debt")});H+=tt("Total utang",L,"debt");
-  H+='<div class="stg"><span>Kekayaan bersih</span><span>'+rp(A-L)+'</span></div>';
+  H+='<div class="stg"><span>Kekayaan bersih</span><span>'+rp(A+P-L)+'</span></div>';
   H+='<div class="mut" style="margin-top:10px">Rasio utang terhadap aset: '+(A>0?Math.round(L/A*100)+"%":"–")+'</div>';
   $("rn").innerHTML=H;
 }
@@ -280,7 +286,7 @@ function renderPlan(){
   S.plan.forEach(function(p){tot+=+p.m});
   $("pu").textContent=rp(u);
   $("pt").textContent=rp(tot);$("pc").textContent=S.plan.length;$("pgl").textContent=tot>u?"Kurang jika semua dibeli":"Sisa jika semua dibeli";$("pg").textContent=rp(Math.abs(u-tot));
-  var opts=S.acc.map(function(a){return'<option value="'+a.id+'">'+esc(a.name)+(a.k==="l"?" (utang)":" · "+rp(b[a.id]))+'</option>'}).join("");
+  var opts=S.acc.filter(function(a){return a.k!=="r"}).map(function(a){return'<option value="'+a.id+'">'+esc(a.name)+(a.k==="l"?" (utang)":" · "+rp(b[a.id]))+'</option>'}).join("");
   S.plan.slice().sort(function(x,y){return(x.d||"9999").localeCompare(y.d||"9999")}).forEach(function(p){
     var gap=p.m-u;if(run===null)run=u;run-=p.m;
     h+='<div class="pl"><div class="pi"><div class="row" style="border:0;padding:0"><b>'+esc(p.n)+'</b><b>'+rp(p.m)+'</b></div>'+
@@ -318,6 +324,16 @@ $("imp").onclick=function(){
 $("padd").onclick=function(){var n=$("pn").value.trim(),m=+$("pm").value;if(!n||!(m>0)){toast("Isi nama dan harga dulu ya.");return}
   S.plan.push({id:Date.now(),n:n,m:m,d:$("pd").value});save();$("pn").value="";$("pm").value="";$("pd").value="";renderPlan()};
 $("pdfb").onclick=pdf;
+$("radd").onclick=function(){var n=$("rn2").value.trim();if(!n){toast("Isi nama dulu ya.");return}
+  S.acc.push({id:"r"+Date.now(),name:n,k:"r",o:0});save();$("rn2").value="";fillSel();renderAll();toast("Nama ditambahkan.")};
+document.addEventListener("keydown",function(e){
+  if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=="s")return;
+  e.preventDefault();if(e.repeat)return;
+  if(!$("auth").classList.contains("hide")||!$("dlg").classList.contains("hide"))return;
+  if(!$("cat").classList.contains("hide"))$("add").click();
+  else if(!$("plan").classList.contains("hide"))$("padd").click();
+  else{if(document.activeElement)document.activeElement.blur();save();toast("Tersimpan.")}
+});
 $("d").value=today();setKind("out");renderAll();
 
 // ===== Sinkronisasi Supabase =====
@@ -347,7 +363,7 @@ if(window.supabase&&SUPABASE_KEY.indexOf("ISI_DI_SINI")<0){
   var cred=function(){return{email:$("em").value.trim(),password:$("pw").value}};
   var msg=function(t){$("amsg").textContent=t};
   $("login").onclick=async function(){msg("Memproses...");var r=await sb.auth.signInWithPassword(cred());msg(r.error?r.error.message:"")};
-  $("signup").onclick=async function(){msg("Memproses...");var c=cred();c.options={emailRedirectTo:location.origin};
+  $("signup").onclick=async function(){msg("Memproses...");var c=cred();c.options={emailRedirectTo:location.origin+location.pathname};
     var r=await sb.auth.signUp(c);msg(r.error?r.error.message:r.data.session?"":"Cek email kamu untuk konfirmasi, lalu Masuk.")};
   $("logout").onclick=async function(){
     if(ls(KEY+"-dirty")&&!(await push())){toast("Masih ada data belum tersinkron. Coba lagi saat online.");return}
